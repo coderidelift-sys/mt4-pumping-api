@@ -1,0 +1,13 @@
+services:
+  mt4-pumping-api:
+    image: registry.gitlab.com/smartin-teknologi-sistem-2/mt4/mt4-pumping-api:latest
+    container_name: mt4-pumping-api
+    env_file:
+      - .env  # This automatically loads the .env file for the container
+    networks:
+      - shared-net
+    restart: unless-stopped
+
+networks:
+  shared-net:
+    external: true

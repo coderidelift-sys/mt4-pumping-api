@@ -1,0 +1,9 @@
+logs
+.env
+symbols.raw
+symgroups.raw
+.idea
+.vscode
+.DS_Store
+vendor
+mt4-pumping-api.exe
