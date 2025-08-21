@@ -1,9 +1,47 @@
-logs
+# Application logs and runtime files
+logs/
+tmp/
+*.log
+
+# Environment configuration
 .env
-symbols.raw
-symgroups.raw
-.idea
-.vscode
+.env.local
+.env.*.local
+
+# Build artifacts
+*.exe
+*.dll
+*.so
+*.dylib
+bin/
+dist/
+
+# IDE and editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS generated files
 .DS_Store
-vendor
-mt4-pumping-api.exe
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Go specific
+vendor/
+*.test
+*.prof
+*.trace
+
+# Docker
+.dockerignore
+
+# Temporary files
+*.tmp
+*.temp
+reconnection_test.log

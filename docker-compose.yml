@@ -1,13 +1,275 @@
+version: '3.8'
+
 services:
   mt4-pumping-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
     image: registry.gitlab.com/smartin-teknologi-sistem-2/mt4/mt4-pumping-api:latest
     container_name: mt4-pumping-api
+    restart: unless-stopped
+    
+    # Environment configuration
     env_file:
-      - .env  # This automatically loads the .env file for the container
+      - .env
+    
+    # Environment overrides for production
+    environment:
+      - APP_ENV=production
+      - LOG_LEVEL=info
+      - LOG_FORMAT=json
+      - LOG_OUTPUT=both
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+          cpus: '2.0'
+        reservations:
+          memory: 512M
+          cpus: '1.0'
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wine", "mt4-pumping-api", "--health-check"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    
+    # Network configuration
     networks:
       - shared-net
+    
+    # Volume mounts
+    volumes:
+      - ./logs:/app/logs
+      - ./tmp:/app/tmp
+    
+    # Security options
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem (except for logs and tmp)
+    read_only: true
+    tmpfs:
+      - /tmp
+    
+    # Capabilities
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+    
+    # Dependencies
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  # Redis service for development/testing
+  redis:
+    image: redis:7.2-alpine
+    container_name: mt4-redis
     restart: unless-stopped
+    
+    # Environment configuration
+    environment:
+      - REDIS_PASSWORD=
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+        reservations:
+          memory: 128M
+          cpus: '0.25'
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    
+    # Network configuration
+    networks:
+      - shared-net
+    
+    # Volume mounts
+    volumes:
+      - redis-data:/data
+    
+    # Security options
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem
+    read_only: true
+    tmpfs:
+      - /tmp
+    
+    # Capabilities
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+      - SETGID
+      - SETUID
+
+  # Monitoring service (optional)
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: mt4-prometheus
+    restart: unless-stopped
+    
+    # Environment configuration
+    environment:
+      - PROMETHEUS_CONFIG_FILE=/etc/prometheus/prometheus.yml
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+        reservations:
+          memory: 128M
+          cpus: '0.25'
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    
+    # Network configuration
+    networks:
+      - shared-net
+    
+    # Volume mounts
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    
+    # Security options
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem
+    read_only: true
+    tmpfs:
+      - /tmp
+    
+    # Capabilities
+    cap_drop:
+      - ALL
+    
+    # Ports
+    ports:
+      - "9090:9090"
+
+  # Grafana service (optional)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: mt4-grafana
+    restart: unless-stopped
+    
+    # Environment configuration
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+        reservations:
+          memory: 128M
+          cpus: '0.25'
+    
+    # Health check
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    
+    # Logging configuration
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    
+    # Network configuration
+    networks:
+      - shared-net
+    
+    # Volume mounts
+    volumes:
+      - grafana-data:/var/lib/grafana
+    
+    # Security options
+    security_opt:
+      - no-new-privileges:true
+    
+    # Read-only root filesystem
+    read_only: true
+    tmpfs:
+      - /tmp
+    
+    # Capabilities
+    cap_drop:
+      - ALL
+    
+    # Ports
+    ports:
+      - "3000:3000"
+    
+    # Dependencies
+    depends_on:
+      prometheus:
+        condition: service_healthy
 
 networks:
   shared-net:
     external: true
+    name: mt4-network
+
+volumes:
+  redis-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local

@@ -1,33 +1,77 @@
-# Use the official Alpine image as base
-FROM alpine:latest
+# Multi-stage build for MT4 Pumping API
+# Stage 1: Build stage
+FROM golang:1.24.2-alpine AS builder
 
-# Install Wine and dependencies in a single layer to reduce image size
-RUN apk update && apk add --no-cache \
+# Install build dependencies
+RUN apk add --no-cache \
+    git \
+    ca-certificates \
+    tzdata
+
+# Set working directory
+WORKDIR /app
+
+# Copy go mod files
+COPY go.mod go.sum ./
+
+# Download dependencies
+RUN go mod download
+
+# Copy source code
+COPY . .
+
+# Build the application
+RUN CGO_ENABLED=1 GOOS=linux GOARCH=amd64 go build \
+    -ldflags="-w -s" \
+    -o mt4-pumping-api \
+    ./main.go
+
+# Stage 2: Runtime stage
+FROM alpine:3.19
+
+# Install runtime dependencies
+RUN apk add --no-cache \
     wine \
     ca-certificates \
     libc6-compat \
     bash \
+    curl \
     && rm -rf /var/cache/apk/*
 
 # Set Wine to non-GUI mode
 ENV DISPLAY=:0
+ENV WINEDEBUG=-all
 
-# Create a non-root user and group
+# Create non-root user and group
 RUN addgroup -S winegroup && adduser -S wineuser -G winegroup
 
-# Set the working directory
+# Create application directory
 WORKDIR /app
 
-# Copy your .exe, .env, and mtmanapi.dll files into the container
-COPY mt4-pumping-api.exe ./
-COPY .env ./
-COPY mtmanapi.dll ./
+# Copy application files from builder stage
+COPY --from=builder /app/mt4-pumping-api ./
+COPY --from=builder /app/.env ./
+COPY --from=builder /app/mtmanapi.dll ./
 
-# Change ownership of the application files to the non-root user
-RUN chown -R wineuser:winegroup /app
+# Create necessary directories
+RUN mkdir -p /app/logs /app/tmp && \
+    chown -R wineuser:winegroup /app
 
-# Set the user for running the Wine process
+# Switch to non-root user
 USER wineuser
 
-# Run the .exe with Wine
-CMD ["wine", "mt4-pumping-api.exe"]
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD curl -f http://localhost:8080/health || exit 1
+
+# Expose port (if needed for health checks)
+EXPOSE 8080
+
+# Set environment variables
+ENV APP_ENV=production
+ENV LOG_LEVEL=info
+ENV LOG_FORMAT=json
+ENV LOG_OUTPUT=both
+
+# Run the application
+CMD ["wine", "mt4-pumping-api"]
